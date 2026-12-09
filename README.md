@@ -13,9 +13,14 @@
 
 手动安装时，克隆本仓库，再按[安装指南](docs/install.md)运行所选命令、启动代理并配置 Responses provider。
 
-交给 Agent 安装时，可以复制下面这段话。
+交给 Agent 安装时，复制下面的提示词。也可以直接打开 [Agent 安装指南](docs/install.md)。
 
-> 请阅读 https://github.com/LYY/billion-context-senpi/blob/main/docs/install.md，向我展示自动加载和按需加载两种模式。如果我还没有明确指定模式，请等我选择，再安装并验证。
+```text
+请阅读以下安装指南：
+https://github.com/LYY/billion-context-senpi/blob/main/docs/install.md
+
+向我展示自动加载和按需加载两种模式。如果我还没有明确指定模式，请等我选择，再安装并验证。
+```
 
 ## 验证与维护
 
