@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const live = process.env["BILI_OMO_E2E"] === "1";
+const mode = process.env["BILI_TEST_INSTALL_MODE"];
 
 function responses(output: Record<string, unknown>, number: number): Response {
     const id = `resp_${number}`;
@@ -56,7 +57,7 @@ test.skipIf(!live)("OmO resumes a session with a Responses tool exchange under b
         },
     });
     const env = {
-        HOME: homedir(), PATH: process.env["PATH"], TERM: "dumb",
+        HOME: homedir(), PATH: `${dirname(omo)}:${process.env["PATH"]}`, TERM: "dumb",
         OMO_CODING_AGENT_DIR: dir, PI_CODING_AGENT_DIR: dir, SENPI_CODING_AGENT_DIR: dir,
         XDG_CONFIG_HOME: dir, XDG_CACHE_HOME: dir, XDG_DATA_HOME: dir, XDG_STATE_HOME: dir,
         ACP_AUTO_UPDATE: "0", BILI_ROLLOUT_EGRESS_PLANE: "1", BILI_STORAGE_UNIFIED: "full",
@@ -100,11 +101,28 @@ test.skipIf(!live)("OmO resumes a session with a Responses tool exchange under b
             api: "openai-responses", baseUrl, apiKey: "local-test-key",
             models: [{ id: model, name: "Fixture", reasoning: false, input: ["text"], contextWindow: 128000, maxTokens: 4096 }],
         } } }));
-        const extension = resolve("dist/index.js");
+        let entry = omo;
+        let extensionArgs = ["-e", resolve("dist/index.js")];
+        const cwd = join(dir, "workspace");
+        await mkdir(cwd);
+        if (mode !== undefined) {
+            const prefix = join(dir, "installed with spaces");
+            const installer = Bun.spawn(["sh", resolve("install.sh"), `--${mode}`], {
+                cwd, env: { ...env, BILI_SENPI_INSTALL_PREFIX: prefix }, stdin: "ignore", stdout: "pipe", stderr: "pipe",
+                timeout: 45_000,
+            });
+            const [code, stdout, stderr] = await Promise.all([
+                installer.exited, new Response(installer.stdout).text(), new Response(installer.stderr).text(),
+            ]);
+            expect(code, stdout + stderr).toBe(0);
+            extensionArgs = [];
+            if (mode === "launcher") entry = join(prefix, "bin", "omo-bili");
+        }
         for (const prompt of ["First turn", "Read the file", "Resume the conversation"]) {
-            const host = Bun.spawn([omo, "--session", join(dir, "conversation.jsonl"), "-e", extension,
+            const host = Bun.spawn([entry, "--session", join(dir, "conversation.jsonl"), ...extensionArgs,
                 "--tools", "read", "--model", `fixture/${model}`, "-p", prompt], {
-                cwd: dir, env: { ...env, BILLION_CONTEXT_PROXY: origin }, stdin: "ignore", stdout: "pipe", stderr: "pipe",
+                cwd, env: mode === "auto" ? env : { ...env, BILLION_CONTEXT_PROXY: origin },
+                stdin: "ignore", stdout: "pipe", stderr: "pipe",
                 timeout: 15_000,
             });
             const [code, stdout, stderr] = await Promise.all([
@@ -134,4 +152,4 @@ test.skipIf(!live)("OmO resumes a session with a Responses tool exchange under b
         upstream.stop(true);
         await rm(dir, { recursive: true, force: true });
     }
-}, 60_000);
+}, 100_000);
